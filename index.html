@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Box Tap</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Box Tap">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#ffd02e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-512.png">
+<meta name="description" content="A small test app full of randomly placed boxes with faces on a bright yellow screen. Tap a box and it jumps, spins, grows, splits, changes color or pops; drag boxes around, or tap empty space to add one. Has a tap counter and buttons to add, shuffle, start over and go full screen. A tapping toy, sandbox or fidget game.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;800&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;color-scheme:light;background:#ffd02e;color:#1d1633;font:500 16px/1.4 Rubik,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;-webkit-user-select:none;user-select:none}
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:calc(16px + env(safe-area-inset-top)) 20px 8px}
+h1{margin:0;font-size:32px;line-height:1.05;font-weight:800}
+header p{margin:6px 0 0}
+#count{font-size:44px;line-height:1;font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
+#count+span{display:block;text-align:right}
+#stage{flex:1;position:relative}
+#field{position:absolute;inset:0;overflow:hidden;touch-action:none;cursor:copy}
+.box{position:absolute;width:var(--s);height:var(--s);left:calc(var(--x)*(100% - var(--s)));top:calc(var(--y)*(100% - var(--s)));padding:0;border:0;background:none;touch-action:none;cursor:grab;-webkit-tap-highlight-color:transparent}
+.box.go{transition:left .4s,top .4s,width .25s,height .25s}
+.box svg{display:block;width:100%;height:100%;transform:rotate(var(--r));overflow:visible;pointer-events:none}
+.box:focus-visible,footer button:focus-visible{outline:4px solid #1d1633;outline-offset:3px;border-radius:14px}
+#full{position:absolute;right:14px;bottom:max(14px,env(safe-area-inset-bottom));width:52px;height:52px;padding:0;border:0;border-radius:14px;background:#1d1633;color:#fff;cursor:pointer;touch-action:manipulation}
+#full svg{display:block;width:26px;height:26px;margin:auto}
+#full:focus-visible{outline:4px solid #1d1633;outline-offset:3px}
+#full .in,.big #full .out{display:none}
+.big #full .in{display:block}
+.big header,.big footer{display:none}
+footer{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:12px 16px max(16px,env(safe-area-inset-bottom));background:#1d1633}
+footer button{min-height:52px;border:0;border-radius:14px;background:#fff;color:#1d1633;font:800 16px Rubik,system-ui,sans-serif;cursor:pointer;touch-action:manipulation}
+footer button:active{transform:translateY(2px)}
+#add{background:#ff5d8f}
+@media(prefers-reduced-motion:reduce){.box.go{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Box Tap</h1><p id="msg" role="status">Tap a box. Drag one. Tap a gap.</p></div>
+  <div><div id="count">0</div><span>taps</span></div>
+</header>
+<div id="stage">
+  <main id="field" aria-label="Boxes"></main>
+  <button id="full" aria-label="Full screen" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="out" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="in" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button>
+</div>
+<footer>
+  <button id="add">Add box</button>
+  <button id="mix">Shuffle</button>
+  <button id="reset">Start over</button>
+</footer>
+<script>
+{
+const $ = id => document.getElementById(id), field = $('field');
+const COLORS = [['#2f6bff','#1c47b8'],['#ff4b3e','#b92a20'],['#ffffff','#cfc8e6'],['#7b3ff2','#5121b3'],['#ff8a1f','#bd5c05'],['#12b5a6','#0a7d73']];
+const calm = matchMedia('(prefers-reduced-motion:reduce)');
+const rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)];
+const MAX = 60;
+let boxes = [], taps = 0, nextId = 1;
+
+const make = o => ({id: nextId++, x: Math.random(), y: Math.random(), s: rnd(58, 120), r: rnd(-16, 16), c: Math.floor(Math.random() * COLORS.length), ...o});
+
+function face(b) {
+  const [top, side] = COLORS[b.c], ink = [2, 4, 5].includes(b.c) ? '#1d1633' : '#fff';
+  return `<svg viewBox="0 0 100 100" aria-hidden="true"><rect x="8" y="14" width="90" height="86" rx="16" fill="#1d1633" opacity=".18"/><rect y="8" width="92" height="86" rx="16" fill="${side}"/><rect width="92" height="84" rx="16" fill="${top}"/><circle cx="31" cy="36" r="7" fill="${ink}"/><circle cx="61" cy="36" r="7" fill="${ink}"/><path d="M29 54q17 17 34 0" fill="none" stroke="${ink}" stroke-width="6" stroke-linecap="round"/></svg>`;
+}
+function place(el, b) {
+  el.style.cssText = `--x:${b.x};--y:${b.y};--s:${b.s}px;--r:${b.r}deg`;
+}
+function draw(b) {
+  const el = document.createElement('button');
+  el.className = 'box go';
+  el.dataset.id = b.id;
+  el.setAttribute('aria-label', 'Box');
+  el.innerHTML = face(b);
+  place(el, b);
+  field.append(el);
+  move(el, [{scale: 0}, {scale: 1.15}, {scale: 1}], 260);
+}
+const elOf = b => field.querySelector(`[data-id="${b.id}"]`);
+const move = (el, frames, ms) => calm.matches ? null : el.animate(frames, {duration: ms, easing: 'ease-out'});
+const say = t => $('msg').textContent = t;
+
+function add(o) {
+  if (boxes.length >= MAX) { say('That is plenty of boxes!'); return false; }
+  const b = make(o);
+  boxes.push(b);
+  draw(b);
+  return true;
+}
+function drop(b, el) {
+  boxes = boxes.filter(q => q !== b);
+  const a = move(el, [{scale: 1, opacity: 1}, {scale: 1.6, opacity: 0}], 200);
+  el.style.pointerEvents = 'none';
+  if (a) a.onfinish = () => el.remove(); else el.remove();
+}
+
+const ACTS = [
+  (b, el) => { b.x = Math.random(); b.y = Math.random(); place(el, b); say('It jumped!'); },
+  (b, el) => { move(el, [{rotate: '0deg'}, {rotate: '360deg'}], 500); say('Spin!'); },
+  (b, el) => { b.s = b.s > 150 ? 60 : b.s * 1.4; place(el, b); say(b.s === 60 ? 'It shrank!' : 'It grew!'); },
+  (b, el) => { b.c = (b.c + 1 + Math.floor(Math.random() * (COLORS.length - 1))) % COLORS.length; el.innerHTML = face(b); say('New color!'); },
+  (b, el) => {
+    if (boxes.length >= MAX) { say('That is plenty of boxes!'); return; }
+    b.s = Math.max(50, b.s * .75); place(el, b);
+    add({s: b.s, c: b.c, x: b.x > .5 ? b.x - .25 : b.x + .25, y: b.y});
+    say('It split in two!');
+  },
+  (b, el) => { drop(b, el); say(boxes.length ? 'Pop!' : 'All gone. Tap anywhere to add one.'); }
+];
+function tap(b, el) {
+  taps++;
+  $('count').textContent = taps;
+  pick(ACTS)(b, el);
+}
+
+let drag = null, moved = false;
+field.addEventListener('pointerdown', e => {
+  moved = false;
+  const el = e.target.closest('.box');
+  if (!el || drag) return;
+  const r = el.getBoundingClientRect();
+  drag = {el, b: boxes.find(b => b.id == el.dataset.id), id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top, sx: e.clientX, sy: e.clientY};
+  if (!drag.b) { drag = null; return; }
+  el.setPointerCapture(e.pointerId);
+});
+field.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (!moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 8) return;
+  if (!moved) { moved = true; drag.el.classList.remove('go'); field.append(drag.el); drag.el.setPointerCapture(e.pointerId); say('Wheee!'); }
+  const f = field.getBoundingClientRect(), {b} = drag, to = (v, room) => Math.min(1, Math.max(0, v / Math.max(1, room)));
+  b.x = to(e.clientX - f.left - drag.dx, f.width - b.s);
+  b.y = to(e.clientY - f.top - drag.dy, f.height - b.s);
+  place(drag.el, b);
+});
+const end = e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  drag.el.classList.add('go');
+  drag = null;
+};
+field.addEventListener('pointerup', end);
+field.addEventListener('pointercancel', end);
+field.addEventListener('click', e => {
+  if (moved) { moved = false; return; }
+  const el = e.target.closest('.box');
+  if (el) {
+    const b = boxes.find(q => q.id == el.dataset.id);
+    if (b) tap(b, el);
+    return;
+  }
+  const f = field.getBoundingClientRect(), s = rnd(58, 110), to = (v, room) => Math.min(1, Math.max(0, v / Math.max(1, room)));
+  if (add({s, x: to(e.clientX - f.left - s / 2, f.width - s), y: to(e.clientY - f.top - s / 2, f.height - s)})) say('New box!');
+});
+
+function fresh() {
+  field.replaceChildren();
+  boxes = [];
+  taps = 0;
+  $('count').textContent = 0;
+  for (let i = 0; i < 14; i++) add({c: i % COLORS.length});
+}
+$('add').addEventListener('click', () => { if (add()) say('New box!'); });
+$('mix').addEventListener('click', () => {
+  boxes.forEach(b => { b.x = Math.random(); b.y = Math.random(); b.r = rnd(-16, 16); place(elOf(b), b); });
+  say('Shuffled!');
+});
+$('reset').addEventListener('click', () => { fresh(); say('Tap a box. Drag one. Tap a gap.'); });
+
+// Hides the bars so boxes fill the page, and also asks for real full screen where the browser has it (iPhones may not).
+const root = document.documentElement;
+function big(on) {
+  document.body.classList.toggle('big', on);
+  $('full').setAttribute('aria-pressed', on);
+}
+$('full').addEventListener('click', async () => {
+  const on = !document.body.classList.contains('big');
+  big(on);
+  try {
+    if (on) await root.requestFullscreen?.();
+    else if (document.fullscreenElement) await document.exitFullscreen();
+  } catch {}
+});
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) big(false); });
+addEventListener('keydown', e => { if (e.key === 'Escape') big(false); });
+
+const start = d => {
+  if (!d?.boxes) { fresh(); return; }
+  field.replaceChildren();
+  boxes = d.boxes; taps = d.taps; nextId = d.nextId;
+  $('count').textContent = taps;
+  boxes.forEach(draw);
+};
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({boxes, taps, nextId}));
+if (hot?.ready) hot.ready(start); else start(hot?.data);
+}
+</script>
+</body>
+</html>
